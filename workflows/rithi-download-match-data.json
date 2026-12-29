@@ -15,7 +15,7 @@
     },
     {
       "parameters": {
-        "jsCode": "return Array.from({ length: 17 }, (_, index) => {\n  const year = 26 - index;\n  const season = `${year}${year + 1}`;\n  return {\n    json: {\n      url: `https://raw.githubusercontent.com/datasets/football-datasets/main/datasets/premier-league/season-${season}.csv`,\n    },\n  };\n});"
+        "jsCode": "return Array.from({ length: 17 }, (_, index) => {\n  const year = 26 - index;\n  const season = `${year}${year + 1}`;\n  return {\n    json: {\n      season,\n      url: `https://raw.githubusercontent.com/datasets/football-datasets/main/datasets/premier-league/season-${season}.csv`,\n    },\n  };\n});"
       },
       "id": "7f810eaa-1f20-4cd8-b131-000000000002",
       "name": "List Results Seasons",
@@ -91,7 +91,82 @@
       "position": [
         480,
         240
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map((item, index) => ({\n  ...item.json,\n  season: $('List Results Seasons').itemMatching(index).json.season,\n}));\nif (new Set(rows.map(row => row.season)).size !== $('List Results Seasons').all().length) {\n  throw new Error('Results are missing for at least one requested season');\n}\nreturn [\n  { json: { lock: true } },\n  { json: { rows, loadedAt: new Date().toISOString() } },\n];"
+      },
+      "id": "7f810eaa-1f20-4cd8-b131-000000000007",
+      "name": "Prepare Raw Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
       ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "={{ $json.lock ? \"LOCK TABLE raw_results IN SHARE ROW EXCLUSIVE MODE\" : \"WITH removed AS (\\n  DELETE FROM raw_results WHERE season = '2627'\\n  RETURNING 1\\n), inserted AS (\\n  INSERT INTO raw_results (\\\"Date\\\", \\\"HomeTeam\\\", \\\"AwayTeam\\\", \\\"FTHG\\\", \\\"FTAG\\\", \\\"FTR\\\", \\\"HTHG\\\", \\\"HTAG\\\", \\\"HTR\\\", \\\"Referee\\\", \\\"HS\\\", \\\"AS\\\", \\\"HST\\\", \\\"AST\\\", \\\"HF\\\", \\\"AF\\\", \\\"HC\\\", \\\"AC\\\", \\\"HY\\\", \\\"AY\\\", \\\"HR\\\", \\\"AR\\\", \\\"season\\\", loaded_at)\\n  SELECT \\\"Date\\\", \\\"HomeTeam\\\", \\\"AwayTeam\\\", \\\"FTHG\\\", \\\"FTAG\\\", \\\"FTR\\\", \\\"HTHG\\\", \\\"HTAG\\\", \\\"HTR\\\", \\\"Referee\\\", \\\"HS\\\", \\\"AS\\\", \\\"HST\\\", \\\"AST\\\", \\\"HF\\\", \\\"AF\\\", \\\"HC\\\", \\\"AC\\\", \\\"HY\\\", \\\"AY\\\", \\\"HR\\\", \\\"AR\\\", \\\"season\\\", $2::timestamptz\\n  FROM jsonb_to_recordset($1::jsonb) AS incoming(\\\"Date\\\" text, \\\"HomeTeam\\\" text, \\\"AwayTeam\\\" text, \\\"FTHG\\\" text, \\\"FTAG\\\" text, \\\"FTR\\\" text, \\\"HTHG\\\" text, \\\"HTAG\\\" text, \\\"HTR\\\" text, \\\"Referee\\\" text, \\\"HS\\\" text, \\\"AS\\\" text, \\\"HST\\\" text, \\\"AST\\\" text, \\\"HF\\\" text, \\\"AF\\\" text, \\\"HC\\\" text, \\\"AC\\\" text, \\\"HY\\\" text, \\\"AY\\\" text, \\\"HR\\\" text, \\\"AR\\\" text, \\\"season\\\" text)\\n  WHERE incoming.season = '2627' OR NOT EXISTS (\\n    SELECT 1 FROM raw_results AS existing\\n    WHERE existing.season = incoming.season\\n      AND existing.\\\"Date\\\" IS NOT DISTINCT FROM incoming.\\\"Date\\\"\\n      AND existing.\\\"HomeTeam\\\" IS NOT DISTINCT FROM incoming.\\\"HomeTeam\\\"\\n      AND existing.\\\"AwayTeam\\\" IS NOT DISTINCT FROM incoming.\\\"AwayTeam\\\"\\n  )\\n  RETURNING 1\\n)\\nSELECT (SELECT count(*) FROM inserted)::int AS rows_saved,\\n       (SELECT count(*) FROM removed)::int AS rows_replaced;\" }}",
+        "options": {
+          "queryBatching": "transaction",
+          "queryReplacement": "={{ $json.lock ? [] : [JSON.stringify($json.rows), $json.loadedAt] }}"
+        }
+      },
+      "id": "7f810eaa-1f20-4cd8-b131-000000000008",
+      "name": "Save Raw Results",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1200,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RithiPostgres001",
+          "name": "Premier League PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(item => item.json).filter(match => match.date);\nreturn [\n  { json: { lock: true } },\n  { json: { rows, loadedAt: new Date().toISOString() } },\n];"
+      },
+      "id": "7f810eaa-1f20-4cd8-b131-000000000009",
+      "name": "Prepare Raw Fixtures",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "={{ $json.lock ? \"LOCK TABLE raw_fixtures IN SHARE ROW EXCLUSIVE MODE\" : \"WITH removed AS (\\n  DELETE FROM raw_fixtures \\n  RETURNING 1\\n), inserted AS (\\n  INSERT INTO raw_fixtures (\\\"round\\\", \\\"date\\\", \\\"time\\\", \\\"team1\\\", \\\"team2\\\", loaded_at)\\n  SELECT \\\"round\\\", \\\"date\\\", \\\"time\\\", \\\"team1\\\", \\\"team2\\\", $2::timestamptz\\n  FROM jsonb_to_recordset($1::jsonb) AS incoming(\\\"round\\\" text, \\\"date\\\" text, \\\"time\\\" text, \\\"team1\\\" text, \\\"team2\\\" text)\\n  RETURNING 1\\n)\\nSELECT (SELECT count(*) FROM inserted)::int AS rows_saved,\\n       (SELECT count(*) FROM removed)::int AS rows_replaced;\" }}",
+        "options": {
+          "queryBatching": "transaction",
+          "queryReplacement": "={{ $json.lock ? [] : [JSON.stringify($json.rows), $json.loadedAt] }}"
+        }
+      },
+      "id": "7f810eaa-1f20-4cd8-b131-000000000010",
+      "name": "Save Raw Fixtures",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        960,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RithiPostgres001",
+          "name": "Premier League PostgreSQL"
+        }
+      }
     }
   ],
   "connections": {
@@ -138,6 +213,50 @@
         [
           {
             "node": "Show Upcoming Matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Results Rows": {
+      "main": [
+        [
+          {
+            "node": "Prepare Raw Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Raw Results": {
+      "main": [
+        [
+          {
+            "node": "Save Raw Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Show Upcoming Matches": {
+      "main": [
+        [
+          {
+            "node": "Prepare Raw Fixtures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Raw Fixtures": {
+      "main": [
+        [
+          {
+            "node": "Save Raw Fixtures",
             "type": "main",
             "index": 0
           }
