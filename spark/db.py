@@ -1,0 +1,28 @@
+"""Shared helpers: start Spark, read a table and add rows to a table."""
+import os
+
+from pyspark.sql import SparkSession
+
+# Inside Docker the database host is "postgres" and the port is 5432.
+URL = f"jdbc:postgresql://postgres:5432/{os.environ['POSTGRES_DB']}"
+OPTIONS = {
+    "user": os.environ["POSTGRES_USER"],
+    "password": os.environ["POSTGRES_PASSWORD"],
+    "driver": "org.postgresql.Driver",
+}
+
+
+def start_spark(name):
+    spark = SparkSession.builder.appName(name).getOrCreate()
+    spark.sparkContext.setLogLevel("WARN")
+    return spark
+
+
+def read_table(spark, table):
+    return spark.read.jdbc(URL, table, properties=OPTIONS)
+
+
+def add_rows(df, table):
+    """Add rows and keep the old ones. Never use mode "overwrite" here:
+    it would delete the table and its ids."""
+    df.write.jdbc(URL, table, mode="append", properties=OPTIONS)
