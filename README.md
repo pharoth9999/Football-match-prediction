@@ -58,6 +58,32 @@ docker compose exec -T postgres psql -U football -d premier_league < sql/create_
 
 In n8n, import `workflows/rithi-download-match-data.json`. Open the two **Save** nodes, choose your Postgres credential, then click **Execute workflow**. You should get about 29,600 results and the upcoming matches of all 5 leagues. Running it again does not add duplicates.
 
+### Clean the data with Spark
+
+Spark runs in Docker, so you do not install Java or Python. Load the match data with n8n first.
+
+1. Build Spark. Do this one time. It downloads a large file, so it can take a few minutes.
+
+   ```bash
+   docker compose build spark
+   ```
+
+2. Test that Spark can read the database. It shows the number of matches in each league and changes nothing.
+
+   ```bash
+   docker compose run --rm spark test_connection.py
+   ```
+
+3. Clean the data. This fills the `teams` and `matches` tables.
+
+   ```bash
+   docker compose run --rm spark clean_matches.py
+   ```
+
+You can run step 3 again at any time. It adds only new teams and matches, and every `team_id` stays the same.
+
+The code is in the `spark` folder. After you change a Python file there, run it again. You do not need to build again.
+
 ### Other commands
 
 | Command | What it does |

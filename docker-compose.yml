@@ -41,6 +41,23 @@ services:
     volumes:
       - n8n_data:/home/node/.n8n
 
+  # Runs one PySpark file and then stops:
+  #   docker compose run --rm spark clean_matches.py
+  spark:
+    build: ./spark
+    # "docker compose up" does not start it, because it has nothing to do until you give it a file.
+    profiles: ["spark"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/opt/spark/bin/spark-submit", "--master", "local[*]"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - ./spark:/app:ro
+
 volumes:
   postgres_data:
   n8n_data:
