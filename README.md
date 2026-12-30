@@ -1,4 +1,53 @@
 
+## Run the sample predictions API
+
+The dashboard can use five fictional matches without Docker, a database or a trained model.
+From the project root, use Python 3.14 and run the following in Git Bash on Windows.
+
+```bash
+cd api
+py -3.14 -m venv .venv
+source .venv/Scripts/activate
+python -m pip install -r requirements.txt
+fastapi dev main.py
+```
+
+On macOS or Linux, use `python3 -m venv .venv` and `source .venv/bin/activate` instead
+of the Windows environment commands. For later runs, just activate the environment in
+`api` and run `fastapi dev main.py`.
+
+Open [Swagger UI](http://127.0.0.1:8000/docs) to try the filter.
+[GET /predictions](http://127.0.0.1:8000/predictions) returns all five matches.
+The optional `league` parameter accepts `premier-league`, `la-liga`, `serie-a`,
+`bundesliga` or `ligue-1`. An unknown league returns `[]`.
+
+From Vue on `http://localhost:5173` or `http://127.0.0.1:5173`, fetch
+[the La Liga sample](http://127.0.0.1:8000/predictions?league=la-liga) with
+
+```js
+const response = await fetch('http://127.0.0.1:8000/predictions?league=la-liga')
+const matches = await response.json()
+```
+
+```json
+[
+  {
+    "fixture_id": 2,
+    "league": "la-liga",
+    "match_date": "2027-01-09",
+    "home_team": "Sevilla",
+    "away_team": "Barcelona",
+    "prob_home": 0.24,
+    "prob_draw": 0.26,
+    "prob_away": 0.5,
+    "predicted_result": "A"
+  }
+]
+```
+
+Probabilities sum to 1. Multiply by 100 for percentages. The result code is
+`H` for a home win, `D` for a draw or `A` for an away win.
+
 ## Start the database and n8n
 
 You need [Docker Desktop](https://www.docker.com/products/docker-desktop/). Open it and wait until it says it is running.
