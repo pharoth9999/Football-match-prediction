@@ -1,9 +1,31 @@
-"""Clean upcoming fixtures and append new rows to PostgreSQL."""
+"""Clean upcoming fixtures: raw_fixtures -> fixtures.
+
+Safe to run every day. It adds new fixtures. If a match moved to a new date,
+it changes the date and keeps the same fixture_id.
+"""
 from pyspark.sql import functions as F
 
 from date_utils import parse_match_date
-from db import add_rows, read_table, start_spark
+from db import add_rows, read_table, start_spark, update_fixture_dates
 from team_names import read_team_map
+
+
+# In one season, a team plays each opponent at home only once. So these columns
+# find the same match again, even when its date changes.
+MATCH = ["league", "season_start", "home_team_id", "away_team_id"]
+
+
+def season_start(column):
+    """Return the year the season starts in. A season runs from July to June."""
+    return F.when(F.month(column) >= 7, F.year(column)).otherwise(F.year(column) - 1)
+
+
+def stop_if_repeated(df, message):
+    """Stop when a match is there twice, because we cannot know the right date."""
+    repeated = df.groupBy(*MATCH).count().filter(F.col("count") > 1)
+    if repeated.count():
+        repeated.show(20, truncate=False)
+        raise ValueError(message + " No fixtures were saved.")
 
 
 spark = start_spark("clean upcoming fixtures")
@@ -56,15 +78,37 @@ try:
         raise ValueError("Unresolved or identical teams. Check the mapping and teams table. No fixtures were saved.")
 
     columns = ["league", "match_date", "home_team_id", "away_team_id"]
-    key = ["match_date", "home_team_id", "away_team_id"]
-    clean = resolved.select(*columns).distinct()
-    existing = read_table(spark, "fixtures").select(*key)
-    new = clean.join(existing, key, "left_anti")
+    clean = (
+        resolved.select(*columns).distinct()
+        .withColumn("season_start", season_start(F.col("match_date")))
+    )
+    existing = (
+        read_table(spark, "fixtures")
+        .withColumn("season_start", season_start(F.col("match_date")))
+        .withColumnRenamed("match_date", "saved_date")
+        .select("fixture_id", "saved_date", *MATCH)
+    )
+    stop_if_repeated(clean, "raw_fixtures has two dates for the same match.")
+    stop_if_repeated(existing, "The fixtures table has the same match twice.")
+
+    # Compare with the saved fixtures: no fixture_id means the match is new.
+    compared = clean.join(existing, MATCH, "left").cache()
+    new = compared.filter(F.col("fixture_id").isNull()).select(*columns)
     new_count = new.count()
+    moved = (
+        compared.filter(F.col("saved_date") != F.col("match_date"))
+        .select("fixture_id", "league", "saved_date", "match_date")
+        .orderBy("fixture_id").collect()
+    )
     print("Raw fixtures:", raw.count())
     print("Upcoming rows before deduplication:", resolved.count())
     print("Unique upcoming fixtures:", clean.count())
+    print("Fixtures with a new date:", len(moved))
+    for row in moved:
+        print(f"  fixture_id {row.fixture_id} ({row.league}): {row.saved_date} -> {row.match_date}")
     print("New fixtures to save:", new_count)
+    if moved:
+        update_fixture_dates(spark, [(row.fixture_id, row.match_date) for row in moved])
     if new_count:
         add_rows(new.coalesce(1), "fixtures")
     print("Fixtures saved:", read_table(spark, "fixtures").count())
