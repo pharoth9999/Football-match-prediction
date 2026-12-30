@@ -3,36 +3,51 @@
 Safe to run every day. It adds only new teams and new matches, so the ids
 stay the same. It does not update a match that is already in the table.
 """
-from pyspark.sql import Window
 from pyspark.sql import functions as F
 
 from db import add_rows, read_table, start_spark
+from date_utils import parse_match_date
+from number_utils import parse_integer
+from duplicate_utils import KEYS, keep_latest_results, with_match_keys
+from team_names import read_team_map
 
 spark = start_spark("clean matches")
 
 # STEP 1: read the raw data. Every column from the file is text.
 raw = read_table(spark, "raw_results")
 
-# STEP 2: keep one row for each match. If there are two, keep the newest.
-same_match = Window.partitionBy("league", "Date", "HomeTeam", "AwayTeam")
-newest_first = same_match.orderBy(F.col("loaded_at").desc())
-raw = (
-    raw.withColumn("row_number", F.row_number().over(newest_first))
-    .filter("row_number = 1")
-)
+# STEP 2: validate match keys and keep the latest row for each match.
+keyed = with_match_keys(raw, "Date", "HomeTeam", "AwayTeam")
+bad_key = F.lit(False)
+for column in KEYS:
+    bad_key = bad_key | F.col(column).isNull() | (F.trim(F.col(column).cast("string")) == "")
+if keyed.filter(bad_key).limit(1).count():
+    raise ValueError("Incomplete match keys in raw_results. Run check_duplicates.py first.")
+raw = keep_latest_results(raw)
 
 
 # STEP 3: change text to dates and numbers, and use our column names.
 def number(column):
-    # Empty text becomes an empty value (null). Other text stops the job with
-    # an error, so we notice bad data.
-    return F.nullif(F.col(column), F.lit("")).cast("int")
+    # Missing text becomes null. Reject malformed values before writing below.
+    return parse_integer(F.col(column))
+
+
+numeric_columns = ["FTHG", "FTAG", "HS", "AS", "HST", "AST", "HC", "AC"]
+invalid = F.lit(False)
+for column in numeric_columns:
+    value = F.trim(F.col(column))
+    invalid = invalid | (
+        value.isNotNull() & (value != "") &
+        (number(column).isNull() | (number(column) < 0))
+    )
+if raw.filter(invalid).limit(1).count():
+    raise ValueError("Invalid or negative numbers in raw_results. Run check_numbers.py first.")
 
 
 clean = raw.select(
     "league",
     "season",
-    F.to_date("Date", "yyyy-MM-dd").alias("match_date"),
+    parse_match_date(F.col("Date")).alias("match_date"),
     F.trim("HomeTeam").alias("home_team"),
     F.trim("AwayTeam").alias("away_team"),
     number("FTHG").alias("home_goals"),
@@ -55,7 +70,9 @@ all_teams = (
     .distinct()
 )
 new_teams = all_teams.join(read_table(spark, "teams"), "team_name", "left_anti")
-add_rows(new_teams.select("league", "team_name").coalesce(1), "teams")
+team_map = read_team_map(spark)
+new_teams = new_teams.join(team_map, ["league", "team_name"], "left")
+add_rows(new_teams.select("league", "team_name", "fixture_name").coalesce(1), "teams")
 
 # STEP 5: use team_id in place of the team names.
 # We read teams again, because now it also has the new teams.
@@ -76,7 +93,6 @@ print("Matches in raw_results:", clean.count())
 print("Teams in the table:    ", read_table(spark, "teams").count())
 print("Matches in the table:  ", read_table(spark, "matches").count())
 
-# TODO (Alex, next card): fill teams.fixture_name from a CSV file, then fill
-# the fixtures table from raw_fixtures.
+# Run clean_fixtures.py to map and save upcoming fixtures.
 
 spark.stop()

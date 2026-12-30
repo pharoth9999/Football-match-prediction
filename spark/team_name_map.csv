@@ -1,0 +1,97 @@
+league,team_name,fixture_name
+bundesliga,FC Koln,1. FC Köln
+bundesliga,Union Berlin,1. FC Union Berlin
+bundesliga,Mainz,1. FSV Mainz 05
+bundesliga,Leverkusen,Bayer 04 Leverkusen
+bundesliga,Dortmund,Borussia Dortmund
+bundesliga,M'gladbach,Borussia Mönchengladbach
+bundesliga,Ein Frankfurt,Eintracht Frankfurt
+bundesliga,Augsburg,FC Augsburg
+bundesliga,Bayern Munich,FC Bayern München
+bundesliga,Schalke 04,FC Schalke 04
+bundesliga,Hamburg,Hamburger SV
+bundesliga,RB Leipzig,RB Leipzig
+bundesliga,Freiburg,SC Freiburg
+bundesliga,Paderborn,SC Paderborn 07
+bundesliga,Elversberg,SV 07 Elversberg
+bundesliga,Werder Bremen,SV Werder Bremen
+bundesliga,Hoffenheim,TSG 1899 Hoffenheim
+bundesliga,Stuttgart,VfB Stuttgart
+la-liga,Ath Bilbao,Athletic Club
+la-liga,Osasuna,CA Osasuna
+la-liga,Ath Madrid,Club Atlético de Madrid
+la-liga,Alaves,Deportivo Alavés
+la-liga,Elche,Elche CF
+la-liga,Barcelona,FC Barcelona
+la-liga,Getafe,Getafe CF
+la-liga,Levante,Levante UD
+la-liga,Malaga,Málaga CF
+la-liga,Vallecano,Rayo Vallecano de Madrid
+la-liga,Celta,RC Celta de Vigo
+la-liga,La Coruna,RC Deportivo La Coruña
+la-liga,Espanol,RCD Espanyol de Barcelona
+la-liga,Betis,Real Betis Balompié
+la-liga,Real Madrid,Real Madrid CF
+la-liga,Santander,Real Racing Club de Santander
+la-liga,Sociedad,Real Sociedad de Fútbol
+la-liga,Sevilla,Sevilla FC
+la-liga,Valencia,Valencia CF
+la-liga,Villarreal,Villarreal CF
+ligue-1,Auxerre,AJ Auxerre
+ligue-1,Angers,Angers SCO
+ligue-1,Monaco,AS Monaco FC
+ligue-1,Troyes,ES Troyes AC
+ligue-1,Lorient,FC Lorient
+ligue-1,Le Havre,Le Havre AC
+ligue-1,Le Mans,Le Mans FC
+ligue-1,Lille,Lille OSC
+ligue-1,Nice,OGC Nice
+ligue-1,Marseille,Olympique de Marseille
+ligue-1,Lyon,Olympique Lyonnais
+ligue-1,Paris FC,Paris FC
+ligue-1,Paris SG,Paris Saint-Germain FC
+ligue-1,Lens,Racing Club de Lens
+ligue-1,Strasbourg,RC Strasbourg Alsace
+ligue-1,Brest,Stade Brestois 29
+ligue-1,Rennes,Stade Rennais FC 1901
+ligue-1,Toulouse,Toulouse FC
+premier-league,Bournemouth,AFC Bournemouth
+premier-league,Arsenal,Arsenal FC
+premier-league,Aston Villa,Aston Villa FC
+premier-league,Brentford,Brentford FC
+premier-league,Brighton,Brighton & Hove Albion FC
+premier-league,Chelsea,Chelsea FC
+premier-league,Coventry,Coventry City FC
+premier-league,Crystal Palace,Crystal Palace FC
+premier-league,Everton,Everton FC
+premier-league,Fulham,Fulham FC
+premier-league,Hull,Hull City AFC
+premier-league,Ipswich,Ipswich Town FC
+premier-league,Leeds,Leeds United FC
+premier-league,Liverpool,Liverpool FC
+premier-league,Man City,Manchester City FC
+premier-league,Man United,Manchester United FC
+premier-league,Newcastle,Newcastle United FC
+premier-league,Nott'm Forest,Nottingham Forest FC
+premier-league,Sunderland,Sunderland AFC
+premier-league,Tottenham,Tottenham Hotspur FC
+serie-a,Fiorentina,ACF Fiorentina
+serie-a,Milan,AC Milan
+serie-a,Monza,AC Monza
+serie-a,Roma,AS Roma
+serie-a,Atalanta,Atalanta BC
+serie-a,Bologna,Bologna FC 1909
+serie-a,Cagliari,Cagliari Calcio
+serie-a,Como,Como 1907
+serie-a,Inter,FC Internazionale Milano
+serie-a,Frosinone,Frosinone Calcio
+serie-a,Genoa,Genoa CFC
+serie-a,Juventus,Juventus FC
+serie-a,Parma,Parma Calcio 1913
+serie-a,Napoli,SSC Napoli
+serie-a,Lazio,SS Lazio
+serie-a,Torino,Torino FC
+serie-a,Udinese,Udinese Calcio
+serie-a,Lecce,US Lecce
+serie-a,Sassuolo,US Sassuolo Calcio
+serie-a,Venezia,Venezia FC
