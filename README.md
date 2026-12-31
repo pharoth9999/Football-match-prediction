@@ -1,7 +1,10 @@
+## Run the PostgreSQL predictions API
 
-## Run the sample predictions API
+First follow the database setup below. The API reads the project root `.env` and
+connects to `127.0.0.1` on `POSTGRES_HOST_PORT` (default 5433). Keep Docker
+running and ensure the tables in `sql/create_tables.sql` have been populated.
+The API only reads these tables. It never inserts sample data.
 
-The dashboard can use five fictional matches without Docker, a database or a trained model.
 From the project root, use Python 3.14 and run the following in Git Bash on Windows.
 
 ```bash
@@ -16,37 +19,19 @@ On macOS or Linux, use `python3 -m venv .venv` and `source .venv/bin/activate` i
 of the Windows environment commands. For later runs, just activate the environment in
 `api` and run `fastapi dev main.py`.
 
-Open [Swagger UI](http://127.0.0.1:8000/docs) to try the filter.
-[GET /predictions](http://127.0.0.1:8000/predictions) returns all five matches.
-The optional `league` parameter accepts `premier-league`, `la-liga`, `serie-a`,
-`bundesliga` or `ligue-1`. An unknown league returns `[]`.
+Open [Swagger UI](http://127.0.0.1:8000/docs) and use **Try it out**.
 
-From Vue on `http://localhost:5173` or `http://127.0.0.1:5173`, fetch
-[the La Liga sample](http://127.0.0.1:8000/predictions?league=la-liga) with
+| GET route | Response |
+|---|---|
+| [/predictions](http://127.0.0.1:8000/predictions) | Fixture ID, league, date, team names, probabilities and H/D/A result |
+| [/teams](http://127.0.0.1:8000/teams) | Team IDs, names and leagues for clubs with matches or fixtures in the current July–June season |
+| `/teams/{team_id}/form` | Most recent form by `as_of_date`. Use an ID from /teams |
+| [/seasons](http://127.0.0.1:8000/seasons) | One row per season with home_win_share, draw_share and away_win_share from 0 to 1 |
+| [/model-result](http://127.0.0.1:8000/model-result) | Latest model evaluation by `trained_at` |
 
-```js
-const response = await fetch('http://127.0.0.1:8000/predictions?league=la-liga')
-const matches = await response.json()
-```
-
-```json
-[
-  {
-    "fixture_id": 2,
-    "league": "la-liga",
-    "match_date": "2027-01-09",
-    "home_team": "Sevilla",
-    "away_team": "Barcelona",
-    "prob_home": 0.24,
-    "prob_draw": 0.26,
-    "prob_away": 0.5,
-    "predicted_result": "A"
-  }
-]
-```
-
-Probabilities sum to 1. Multiply by 100 for percentages. The result code is
-`H` for a home win, `D` for a draw or `A` for an away win.
+Use `?league=serie-a` on /predictions, /teams or /seasons. Omit it for all
+leagues combined. Unknown leagues return an empty list. Missing form or model
+results return 404. Vue can call the API from localhost or 127.0.0.1 on port 5173.
 
 ## Start the database and n8n
 

@@ -1,16 +1,38 @@
-from datetime import date
+﻿import os
+from datetime import date, datetime
+from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI
+import psycopg
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from psycopg.rows import dict_row
 from pydantic import BaseModel
 
-app = FastAPI(title="Football predictions (sample data)")
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+app = FastAPI(title="Football predictions")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["GET"],
 )
+
+
+def query(sql, **params):
+    try:
+        with psycopg.connect(
+            host=os.getenv("POSTGRES_HOST", "127.0.0.1"),
+            port=os.getenv("POSTGRES_HOST_PORT", "5433"),
+            dbname=os.environ["POSTGRES_DB"],
+            user=os.environ["POSTGRES_USER"],
+            password=os.environ["POSTGRES_PASSWORD"],
+            connect_timeout=5,
+            row_factory=dict_row,
+        ) as conn:
+            return conn.execute(sql, params).fetchall()
+    except psycopg.OperationalError as exc:
+        raise HTTPException(503, "Database unavailable") from exc
 
 
 class Prediction(BaseModel):
@@ -25,38 +47,109 @@ class Prediction(BaseModel):
     predicted_result: Literal["H", "D", "A"]
 
 
-SAMPLES = [
-    Prediction(
-        fixture_id=1, league="premier-league", match_date=date(2027, 1, 9),
-        home_team="Arsenal", away_team="Everton",
-        prob_home=0.60, prob_draw=0.24, prob_away=0.16, predicted_result="H",
-    ),
-    Prediction(
-        fixture_id=2, league="la-liga", match_date=date(2027, 1, 9),
-        home_team="Sevilla", away_team="Barcelona",
-        prob_home=0.24, prob_draw=0.26, prob_away=0.50, predicted_result="A",
-    ),
-    Prediction(
-        fixture_id=3, league="serie-a", match_date=date(2027, 1, 10),
-        home_team="Roma", away_team="Lazio",
-        prob_home=0.32, prob_draw=0.38, prob_away=0.30, predicted_result="D",
-    ),
-    Prediction(
-        fixture_id=4, league="bundesliga", match_date=date(2027, 1, 10),
-        home_team="Bayern Munich", away_team="Borussia Dortmund",
-        prob_home=0.54, prob_draw=0.25, prob_away=0.21, predicted_result="H",
-    ),
-    Prediction(
-        fixture_id=5, league="ligue-1", match_date=date(2027, 1, 11),
-        home_team="Lyon", away_team="Paris Saint-Germain",
-        prob_home=0.21, prob_draw=0.23, prob_away=0.56, predicted_result="A",
-    ),
-]
+class Team(BaseModel):
+    team_id: int
+    team_name: str
+    league: str
+
+
+class TeamForm(BaseModel):
+    team_id: int
+    as_of_date: date
+    avg_points_5: float | None
+    avg_goals_5: float | None
+    avg_shots_5: float | None
+    avg_shots_on_target_5: float | None
+    avg_corners_5: float | None
+    home_points_5: float | None
+    away_points_5: float | None
+    elo: float | None
+
+
+class Season(BaseModel):
+    season: str
+    home_win_share: float
+    draw_share: float
+    away_win_share: float
+
+
+class ModelResult(BaseModel):
+    model_name: str
+    accuracy: float
+    baseline_accuracy: float
+    test_matches: int
+    trained_at: datetime
 
 
 @app.get("/predictions")
 def predictions(league: str | None = None) -> list[Prediction]:
-    """Return fictional matches, optionally filtered by league slug."""
-    if league is None:
-        return SAMPLES
-    return [match for match in SAMPLES if match.league == league]
+    return query("""
+        SELECT f.fixture_id, f.league, f.match_date,
+               h.team_name AS home_team, a.team_name AS away_team,
+               p.prob_home, p.prob_draw, p.prob_away, p.predicted_result
+        FROM predictions p
+        JOIN fixtures f USING (fixture_id)
+        JOIN teams h ON h.team_id = f.home_team_id
+        JOIN teams a ON a.team_id = f.away_team_id
+        WHERE (%(league)s::text IS NULL OR f.league = %(league)s)
+        ORDER BY f.match_date, f.fixture_id
+    """, league=league)
+
+
+@app.get("/teams")
+def teams(league: str | None = None) -> list[Team]:
+    """Teams with matches or fixtures in the current July–June season."""
+    return query("""
+        WITH games AS (
+            SELECT match_date, home_team_id, away_team_id FROM matches
+            UNION ALL
+            SELECT match_date, home_team_id, away_team_id FROM fixtures
+        ), season AS (
+            SELECT date_trunc('year', CURRENT_DATE - interval '6 months')
+                   + interval '6 months' AS start_date
+        )
+        SELECT team_id, team_name, league FROM teams
+        WHERE (%(league)s::text IS NULL OR league = %(league)s)
+          AND team_id IN (
+              SELECT unnest(ARRAY[home_team_id, away_team_id])
+              FROM games CROSS JOIN season
+              WHERE match_date >= start_date
+                AND match_date < start_date + interval '1 year'
+          )
+        ORDER BY league, team_name
+    """, league=league)
+
+
+@app.get("/teams/{team_id}/form")
+def team_form(team_id: int) -> TeamForm:
+    rows = query("""
+        SELECT * FROM team_form WHERE team_id = %(team_id)s
+        ORDER BY as_of_date DESC LIMIT 1
+    """, team_id=team_id)
+    if not rows:
+        raise HTTPException(404, "No form available for this team")
+    return rows[0]
+
+
+@app.get("/seasons")
+def seasons(league: str | None = None) -> list[Season]:
+    """Share of each outcome per season across the selected matches."""
+    return query("""
+        SELECT season,
+               avg((result = 'H')::int) AS home_win_share,
+               avg((result = 'D')::int) AS draw_share,
+               avg((result = 'A')::int) AS away_win_share
+        FROM matches
+        WHERE (%(league)s::text IS NULL OR league = %(league)s)
+        GROUP BY season ORDER BY max(match_date) DESC
+    """, league=league)
+
+
+@app.get("/model-result")
+def model_result() -> ModelResult:
+    rows = query("""
+        SELECT * FROM model_results ORDER BY trained_at DESC, model_name LIMIT 1
+    """)
+    if not rows:
+        raise HTTPException(404, "No model result available")
+    return rows[0]
