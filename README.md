@@ -1,3 +1,37 @@
+## Run the PostgreSQL predictions API
+
+First follow the database setup below. The API reads the project root `.env` and
+connects to `127.0.0.1` on `POSTGRES_HOST_PORT` (default 5433). Keep Docker
+running and ensure the tables in `sql/create_tables.sql` have been populated.
+The API only reads these tables. It never inserts sample data.
+
+From the project root, use Python 3.14 and run the following in Git Bash on Windows.
+
+```bash
+cd api
+py -3.14 -m venv .venv
+source .venv/Scripts/activate
+python -m pip install -r requirements.txt
+fastapi dev main.py
+```
+
+On macOS or Linux, use `python3 -m venv .venv` and `source .venv/bin/activate` instead
+of the Windows environment commands. For later runs, just activate the environment in
+`api` and run `fastapi dev main.py`.
+
+Open [Swagger UI](http://127.0.0.1:8000/docs) and use **Try it out**.
+
+| GET route | Response |
+|---|---|
+| [/predictions](http://127.0.0.1:8000/predictions) | Fixture ID, league, date, team names, probabilities and H/D/A result |
+| [/teams](http://127.0.0.1:8000/teams) | Team IDs, names and leagues for clubs with matches or fixtures in the current July–June season |
+| `/teams/{team_id}/form` | Most recent form by `as_of_date`. Use an ID from /teams |
+| [/seasons](http://127.0.0.1:8000/seasons) | One row per season with home_win_share, draw_share and away_win_share from 0 to 1 |
+| [/model-result](http://127.0.0.1:8000/model-result) | Latest model evaluation by `trained_at` |
+
+Use `?league=serie-a` on /predictions, /teams or /seasons. Omit it for all
+leagues combined. Unknown leagues return an empty list. Missing form or model
+results return 404. Vue can call the API from localhost or 127.0.0.1 on port 5173.
 
 ## Start the database and n8n
 
