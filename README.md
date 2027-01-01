@@ -114,7 +114,19 @@ Spark runs in Docker, so you do not install Java or Python. Load the match data 
    docker compose run --rm spark clean_matches.py
    ```
 
-You can run step 3 again at any time. It adds only new teams and matches, and every `team_id` stays the same.
+4. Clean the upcoming matches. This fills the `fixtures` table.
+
+   ```bash
+   docker compose run --rm spark clean_fixtures.py
+   ```
+
+5. Calculate team form. This fills the `team_form` table.
+
+   ```bash
+   docker compose run --rm spark team_form.py
+   ```
+
+You can run steps 3, 4 and 5 again at any time, in this order. Steps 3 and 4 add only new rows, and every `team_id` stays the same. Step 5 calculates the whole `team_form` table again.
 
 The code is in the `spark` folder. After you change a Python file there, run it again. You do not need to build again.
 

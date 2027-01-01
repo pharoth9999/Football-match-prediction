@@ -28,6 +28,29 @@ def add_rows(df, table):
     df.write.jdbc(URL, table, mode="append", properties=OPTIONS)
 
 
+def replace_rows(spark, df, table):
+    """Replace all rows of a table that we calculate again each time, like team_form.
+    Never use it for teams, matches or fixtures, because their ids would change.
+    Spark saves to a helper table first. Then PostgreSQL changes the rows in one
+    step, so if there is an error, the old rows are still there."""
+    helper = table + "_new"
+    df.coalesce(4).write.jdbc(URL, helper, mode="overwrite", properties=OPTIONS)
+    columns = ", ".join(df.columns)
+    connection = spark._jvm.java.sql.DriverManager.getConnection(
+        URL, OPTIONS["user"], OPTIONS["password"]
+    )
+    try:
+        connection.setAutoCommit(False)
+        statement = connection.createStatement()
+        statement.executeUpdate(f"DELETE FROM {table}")
+        statement.executeUpdate(f"INSERT INTO {table} ({columns}) SELECT {columns} FROM {helper}")
+        statement.executeUpdate(f"DROP TABLE {helper}")
+        connection.commit()
+    finally:
+        # Closing without a commit cancels the changes.
+        connection.close()
+
+
 def update_fixture_dates(spark, changes):
     """Change match_date for each (fixture_id, new_date). The ids stay the same.
     Spark can only add rows, so this sends UPDATE commands to PostgreSQL.
