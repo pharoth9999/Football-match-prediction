@@ -82,6 +82,36 @@ Click **Save**. n8n tests the connection and shows a success message.
 
 To connect from your own computer (pgAdmin, Python), use host `localhost` and port `5433`.
 
+### Run the full pipeline with one click
+
+One n8n workflow does all the steps below in this order: download, save the raw data, clean the matches, clean the fixtures, calculate team form, then train the model and predict. Each step waits until the step before it is finished.
+
+1. Get the newest code, then start everything. The first time, this also builds Spark and the model, so it can take a few minutes. Then you can see "pull access denied" for a moment. That is normal: Docker finds no finished image, so it builds one.
+
+   ```bash
+   docker compose up -d
+   ```
+
+2. Create the tables. This keeps your data and is safe to run again. On Windows, use Git Bash.
+
+   ```bash
+   docker compose exec -T postgres psql -U football -d premier_league < sql/create_tables.sql
+   ```
+
+3. In n8n, import `workflows/football-pipeline.json`.
+4. Open the three Postgres nodes (**Save Raw Results**, **Save Raw Fixtures** and **Show Predictions**) and choose your Postgres credential.
+5. Click **Execute workflow**. It takes a few minutes.
+
+When it is finished, open **Show Predictions**. It has one row for each league. `predictions` should be the same number as `upcoming_matches`. A league with a break in its season can have 0.
+
+n8n cannot run Spark or Python itself. So two small containers, `spark-jobs` and `model-jobs`, wait for a request from n8n, run the Python file and then answer (see `jobs/job_server.py`). If a step fails, its n8n node turns red and shows the error, and the next steps do not run. To see everything a step printed:
+
+```bash
+docker compose logs spark-jobs model-jobs
+```
+
+The sections below explain how to run each step by hand.
+
 ### Download the data of all 5 leagues
 
 If you made your database before we had 5 leagues, update it first. This keeps your data and is safe to run again:
@@ -152,7 +182,7 @@ The model is logistic regression, one model for all 5 leagues. It is tested on m
 
 | Command | What it does |
 |---|---|
-| `docker compose ps` | Shows if both services are running |
+| `docker compose ps` | Shows if the services are running |
 | `docker compose logs n8n` | Shows n8n messages, useful for errors |
-| `docker compose down` | Stops both services and keeps the data |
+| `docker compose down` | Stops all services and keeps the data |
 | `docker compose down -v` | **Deletes all the data.** Use it only to start again from zero |

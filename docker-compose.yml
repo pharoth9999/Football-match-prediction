@@ -45,6 +45,7 @@ services:
   #   docker compose run --rm spark clean_matches.py
   spark:
     build: ./spark
+    image: premier-league-spark
     # "docker compose up" does not start it, because it has nothing to do until you give it a file.
     profiles: ["spark"]
     depends_on:
@@ -62,6 +63,7 @@ services:
   #   docker compose run --rm model train_model.py
   model:
     build: ./model
+    image: premier-league-model
     # Same as spark: "docker compose up" does not start it.
     profiles: ["model"]
     depends_on:
@@ -73,6 +75,34 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - ./model:/app:ro
+
+  # These two wait for n8n. They start with "docker compose up".
+  # n8n sends a request, such as http://spark-jobs:8000/run/clean_matches.py,
+  # and they run that file (see jobs/job_server.py).
+  # No ports here, so only the other containers can reach them.
+  spark-jobs:
+    extends: spark
+    profiles: !reset []
+    restart: unless-stopped
+    init: true
+    entrypoint: ["python3", "/jobs/job_server.py"]
+    environment:
+      RUN_WITH: /opt/spark/bin/spark-submit --master local[*]
+      ALLOWED_FILES: clean_matches.py clean_fixtures.py team_form.py
+    volumes:
+      - ./jobs:/jobs:ro
+
+  model-jobs:
+    extends: model
+    profiles: !reset []
+    restart: unless-stopped
+    init: true
+    entrypoint: ["python", "/jobs/job_server.py"]
+    environment:
+      RUN_WITH: python
+      ALLOWED_FILES: train_model.py
+    volumes:
+      - ./jobs:/jobs:ro
 
 volumes:
   postgres_data:
