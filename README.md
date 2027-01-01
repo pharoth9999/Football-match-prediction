@@ -99,7 +99,7 @@ One n8n workflow does all the steps below in this order: download (the 5 leagues
    ```
 
 3. In n8n, import `workflows/football-pipeline.json`.
-4. Open the three Postgres nodes (**Save Raw Results**, **Save Raw Fixtures** and **Show Predictions**) and choose your Postgres credential.
+4. Open the five Postgres nodes (**Save Raw Results**, **Save Raw Fixtures**, **Save European Results**, **Save European Fixtures** and **Show Predictions**) and choose your Postgres credential.
 5. Click **Execute workflow**. It takes a few minutes.
 
 When it is finished, open **Show Predictions**. It has one row for each league. `predictions` should be the same number as `upcoming_matches`. A league with a break in its season can have 0.
