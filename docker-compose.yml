@@ -58,6 +58,22 @@ services:
     volumes:
       - ./spark:/app:ro
 
+  # Trains the prediction model and then stops:
+  #   docker compose run --rm model train_model.py
+  model:
+    build: ./model
+    # Same as spark: "docker compose up" does not start it.
+    profiles: ["model"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - ./model:/app:ro
+
 volumes:
   postgres_data:
   n8n_data:

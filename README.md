@@ -130,6 +130,24 @@ You can run steps 3, 4 and 5 again at any time, in this order. Steps 3 and 4 add
 
 The code is in the `spark` folder. After you change a Python file there, run it again. You do not need to build again.
 
+### Train the model and predict
+
+Do the Spark steps first, because the model needs the `team_form` table.
+
+1. Build the model container. Do this one time, and again only if `model/requirements.txt` changes.
+
+   ```bash
+   docker compose build model
+   ```
+
+2. Train, test and predict. This adds one row to `model_results` and fills the `predictions` table.
+
+   ```bash
+   docker compose run --rm model train_model.py
+   ```
+
+The model is logistic regression, one model for all 5 leagues. It is tested on matches from August 2025, which it did not see in training. Then it trains again with all matches and predicts the upcoming ones. Run step 2 again after each new `team_form`.
+
 ### Other commands
 
 | Command | What it does |
