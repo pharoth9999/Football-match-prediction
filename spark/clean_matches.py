@@ -9,12 +9,13 @@ from db import add_rows, read_table, start_spark
 from date_utils import parse_match_date
 from number_utils import parse_integer
 from duplicate_utils import KEYS, keep_latest_results, with_match_keys
-from team_names import read_team_map
+from team_names import EUROPEAN, read_team_map, use_our_names
 
 spark = start_spark("clean matches")
 
 # STEP 1: read the raw data. Every column from the file is text.
 raw = read_table(spark, "raw_results")
+raw = use_our_names(spark, raw, "HomeTeam", "AwayTeam")
 
 # STEP 2: validate match keys and keep the latest row for each match.
 keyed = with_match_keys(raw, "Date", "HomeTeam", "AwayTeam")
@@ -69,6 +70,15 @@ all_teams = (
     .union(clean.select("league", "away_team"))
     .distinct()
 )
+# A club such as Arsenal is already there from its own league. A club from another
+# country, such as Benfica, has no league in our data, so its league is "other".
+home_league = all_teams.filter(~F.col("league").isin(EUROPEAN))
+others = (
+    all_teams.filter(F.col("league").isin(EUROPEAN))
+    .select(F.lit("other").alias("league"), "team_name").distinct()
+    .join(home_league, "team_name", "left_anti")
+)
+all_teams = home_league.unionByName(others)
 new_teams = all_teams.join(read_table(spark, "teams"), "team_name", "left_anti")
 team_map = read_team_map(spark)
 new_teams = new_teams.join(team_map, ["league", "team_name"], "left")

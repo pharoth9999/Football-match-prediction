@@ -84,7 +84,7 @@ To connect from your own computer (pgAdmin, Python), use host `localhost` and po
 
 ### Run the full pipeline with one click
 
-One n8n workflow does all the steps below in this order: download, save the raw data, clean the matches, clean the fixtures, calculate team form, then train the model and predict. Each step waits until the step before it is finished.
+One n8n workflow does all the steps below in this order: download (the 5 leagues, then the Champions League and Europa League), save the raw data, clean the matches, clean the fixtures, calculate team form, then train the model and predict. Each step waits until the step before it is finished.
 
 1. Get the newest code, then start everything. The first time, this also builds Spark and the model, so it can take a few minutes. Then you can see "pull access denied" for a moment. That is normal: Docker finds no finished image, so it builds one.
 
@@ -111,6 +111,20 @@ docker compose logs spark-jobs model-jobs
 ```
 
 The sections below explain how to run each step by hand.
+
+### Champions League and Europa League
+
+Only `workflows/football-pipeline.json` downloads these two. In the data their `league` is `champions-league` or `europa-league`.
+
+| Source | What we use | Shots and corners |
+|---|---|---|
+| [open-matchday](https://github.com/oladeeayo/open-matchday) | This season (2026/27): results and upcoming matches. Free for non-commercial use, with credit. | Yes |
+| [openfootball/champions-league](https://github.com/openfootball/champions-league) | Old seasons: Champions League from 2011/12, Europa League from 2020/21 to 2024/25 | No, only goals |
+
+- The Europa League of 2025/26 is missing, because openfootball has no file for it.
+- A club has one `team_id` in all competitions. In the `teams` table, a club keeps its own league. `other` means a club from another country, such as Benfica.
+- The sources write one club in many ways. `spark/europe_team_names.csv` changes them to one name. If Spark prints `LEFT OUT`, add the new name to this file and run the pipeline again.
+- Old knockout matches use the score after 90 minutes, without extra time.
 
 ### Download the data of all 5 leagues
 
@@ -176,7 +190,7 @@ Do the Spark steps first, because the model needs the `team_form` table.
    docker compose run --rm model train_model.py
    ```
 
-The model is logistic regression, one model for all 5 leagues. It is tested on matches from August 2025, which it did not see in training. Then it trains again with all matches and predicts the upcoming ones. Run step 2 again after each new `team_form`.
+The model is logistic regression, one model for the 5 leagues and the two European competitions. It is tested on matches from August 2025, which it did not see in training. Then it trains again with all matches and predicts the upcoming ones. Run step 2 again after each new `team_form`.
 
 ### Other commands
 

@@ -7,11 +7,12 @@ from pyspark.sql import functions as F
 
 from date_utils import parse_match_date
 from db import add_rows, read_table, start_spark, update_fixture_dates
-from team_names import read_team_map
+from team_names import EUROPEAN, read_team_map, use_our_names
 
 
 # In one season, a team plays each opponent at home only once. So these columns
-# find the same match again, even when its date changes.
+# find the same match again, even when its date changes. In Europe two teams can meet
+# again in the knockout rounds, so we compare only with matches not played yet.
 MATCH = ["league", "season_start", "home_team_id", "away_team_id"]
 
 
@@ -41,6 +42,11 @@ try:
 
     teams = read_table(spark, "teams").select("league", "team_name", "team_id")
     lookup = mapping.join(teams, ["league", "team_name"], "left")
+    # In the European competitions every club can play, and the name is already ours.
+    lookup = lookup.unionByName(teams.select(
+        F.explode(F.array(*[F.lit(name) for name in EUROPEAN])).alias("league"),
+        "team_name", F.col("team_name").alias("fixture_name"), "team_id",
+    ))
     home = lookup.select(
         "league", F.col("fixture_name").alias("home_name"),
         F.col("team_id").alias("home_team_id"),
@@ -51,7 +57,7 @@ try:
     )
 
     raw = read_table(spark, "raw_fixtures")
-    prepared = raw.select(
+    prepared = use_our_names(spark, raw, "team1", "team2").select(
         F.trim("league").alias("league"),
         parse_match_date(F.col("date")).alias("match_date"),
         F.trim("team1").alias("home_name"),
@@ -77,13 +83,16 @@ try:
         invalid.show(20, truncate=False)
         raise ValueError("Unresolved or identical teams. Check the mapping and teams table. No fixtures were saved.")
 
+    played_key = ["match_date", "home_team_id", "away_team_id"]
+    played = read_table(spark, "matches").select(*played_key)
     columns = ["league", "match_date", "home_team_id", "away_team_id"]
     clean = (
         resolved.select(*columns).distinct()
+        .join(played, played_key, "left_anti")
         .withColumn("season_start", season_start(F.col("match_date")))
     )
     existing = (
-        read_table(spark, "fixtures")
+        read_table(spark, "fixtures").join(played, played_key, "left_anti")
         .withColumn("season_start", season_start(F.col("match_date")))
         .withColumnRenamed("match_date", "saved_date")
         .select("fixture_id", "saved_date", *MATCH)

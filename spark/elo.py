@@ -2,6 +2,9 @@
 
 Every team starts at 1500. After each match the winner takes some points from
 the loser. Beating a strong team gives more points than beating a weak team.
+
+All competitions share one Elo list. The Champions League and Europa League move
+points between countries, so we can compare teams from different leagues.
 """
 START = 1500.0         # Elo of a team in its first match
 K = 20                 # the most points a team can win or lose in one match
@@ -32,22 +35,19 @@ def add_elo(spark, games):
     matches one by one in a normal Python loop.
     """
     key = ["match_date", "home_team_id", "away_team_id"]
-    ordered = games.select("league", *key, "home_goals", "away_goals").orderBy(*key).collect()
+    ordered = games.select(*key, "home_goals", "away_goals").orderBy(*key).collect()
 
     rows = []
-    for league in sorted({game.league for game in ordered}):
-        elo = {}  # team_id -> Elo now. Each league starts with its own empty list.
-        for game in ordered:
-            if game.league != league:
-                continue
-            home = elo.get(game.home_team_id, START)
-            away = elo.get(game.away_team_id, START)
-            # Save the Elo first, then change it with the result.
-            rows.append((game.match_date, game.home_team_id, game.away_team_id, home, away))
-            if game.home_goals is not None:  # empty = not played yet
-                change = elo_change(home, away, game.home_goals, game.away_goals)
-                elo[game.home_team_id] = home + change
-                elo[game.away_team_id] = away - change
+    elo = {}  # team_id -> Elo now
+    for game in ordered:
+        home = elo.get(game.home_team_id, START)
+        away = elo.get(game.away_team_id, START)
+        # Save the Elo first, then change it with the result.
+        rows.append((game.match_date, game.home_team_id, game.away_team_id, home, away))
+        if game.home_goals is not None:  # empty = not played yet
+            change = elo_change(home, away, game.home_goals, game.away_goals)
+            elo[game.home_team_id] = home + change
+            elo[game.away_team_id] = away - change
 
     schema = ("match_date date, home_team_id int, away_team_id int, "
               "home_elo double, away_elo double")

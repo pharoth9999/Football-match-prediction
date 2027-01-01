@@ -22,7 +22,12 @@ def keep_latest_results(df):
     # Break timestamp ties consistently using the source values.
     fields = [F.col(c) for c in sorted(df.columns) if c != "loaded_at"]
     tie_breaker = F.sha2(F.to_json(F.struct(*fields)), 256)
-    order = Window.partitionBy(*KEYS).orderBy(F.col("loaded_at").desc_nulls_last(), tie_breaker.desc())
+    order = Window.partitionBy(*KEYS).orderBy(
+        F.col("loaded_at").desc_nulls_last(),
+        # The same match can be there with and without shots. Keep the one with shots.
+        (F.coalesce(F.trim(F.col("HS")), F.lit("")) != "").desc(),
+        tie_breaker.desc(),
+    )
     return (
         keyed.withColumn("_row_number", F.row_number().over(order))
         .filter(F.col("_row_number") == 1)
