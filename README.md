@@ -134,7 +134,7 @@ If you made your database before we had 5 leagues, update it first. This keeps y
 docker compose exec -T postgres psql -U football -d premier_league < sql/create_tables.sql
 ```
 
-In n8n, import `workflows/rithi-download-match-data.json`. Open the two **Save** nodes, choose your Postgres credential, then click **Execute workflow**. You should get about 29,600 results and the upcoming matches of all 5 leagues. Running it again does not add duplicates.
+In n8n, import `workflows/download-match-data.json`. Open the two **Save** nodes, choose your Postgres credential, then click **Execute workflow**. You should get about 29,600 results and the upcoming matches of all 5 leagues. Running it again does not add duplicates.
 
 ### Clean the data with Spark
 
