@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS team_form (
   PRIMARY KEY (team_id, as_of_date)
 );
 
+-- The 3 score columns are extra and can be empty. likely_score is such as 1-0, home team first.
 CREATE TABLE IF NOT EXISTS predictions (
   fixture_id integer PRIMARY KEY REFERENCES fixtures,
   prob_home double precision NOT NULL CHECK (prob_home BETWEEN 0 AND 1),
@@ -86,6 +87,9 @@ CREATE TABLE IF NOT EXISTS predictions (
   prob_away double precision NOT NULL CHECK (prob_away BETWEEN 0 AND 1),
   predicted_result text NOT NULL CHECK (predicted_result IN ('H', 'D', 'A')),
   created_at timestamptz NOT NULL DEFAULT now(),
+  expected_home_goals double precision,
+  expected_away_goals double precision,
+  likely_score text,
   CHECK (abs(prob_home + prob_draw + prob_away - 1) < 0.01)
 );
 
@@ -115,6 +119,12 @@ ALTER TABLE matches ALTER COLUMN league SET NOT NULL;
 ALTER TABLE fixtures ADD COLUMN IF NOT EXISTS league text;
 UPDATE fixtures SET league = 'premier-league' WHERE league IS NULL;
 ALTER TABLE fixtures ALTER COLUMN league SET NOT NULL;
+
+-- UPDATE OLD DATABASES: adds the score columns to predictions. They are empty until
+-- train_model.py runs again.
+ALTER TABLE predictions ADD COLUMN IF NOT EXISTS expected_home_goals double precision;
+ALTER TABLE predictions ADD COLUMN IF NOT EXISTS expected_away_goals double precision;
+ALTER TABLE predictions ADD COLUMN IF NOT EXISTS likely_score text;
 
 -- Makes the duplicate check in the n8n workflow fast.
 CREATE INDEX IF NOT EXISTS raw_results_league_season ON raw_results (league, season);

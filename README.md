@@ -192,6 +192,18 @@ Do the Spark steps first, because the model needs the `team_form` table.
 
 The model is logistic regression, one model for the 5 leagues and the two European competitions. It is tested on matches from August 2025, which it did not see in training. Then it trains again with all matches and predicts the upcoming ones. Run step 2 again after each new `team_form`.
 
+#### Predicted score
+
+The same step also saves three extra columns in `predictions`: `expected_home_goals`, `expected_away_goals` and `likely_score` (home team first, such as `1-0`). If you made your database before we had these columns, add them first. This keeps your data and is safe to run again:
+
+```bash
+docker compose exec -T postgres psql -U football -d premier_league < sql/create_tables.sql
+```
+
+- Two small Poisson models predict the goals of the home team and the away team. They use the same numbers as the main model and do not change it.
+- The exact score is very hard to predict. On the test matches, the most likely score is right about 12% of the time. Always saying 1-1 is right about 11% of the time.
+- The likely score can be different from the main prediction, such as 1-1 when a home win has the biggest chance. This is normal. 1-1 has the biggest chance in many matches, so the expected goals tell you more.
+
 ### Other commands
 
 | Command | What it does |

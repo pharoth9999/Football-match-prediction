@@ -1,6 +1,7 @@
 """Train and test the model (Pharoth): team_form -> model_results and predictions.
 
 The model gives the chance of a home win (H), a draw (D) and an away win (A).
+Two small extra models predict the goals of both teams (see predict_score.py).
 Safe to run every day. It adds one new test result and replaces all predictions.
 Run clean_matches.py, clean_fixtures.py and team_form.py first.
 """
@@ -13,6 +14,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
+
+from predict_score import predict_scores, test_scores, train_goal_models
 
 MODEL_NAME = "logistic_regression"
 TEST_START = "2025-08-01"  # train on matches before this date, test on the others
@@ -37,7 +40,7 @@ FORM_JOINS = """
 """
 
 PLAYED_MATCHES = f"""
-    SELECT g.league, g.match_date, g.result, {FORM_COLUMNS}
+    SELECT g.league, g.match_date, g.result, g.home_goals, g.away_goals, {FORM_COLUMNS}
     FROM matches g {FORM_JOINS}
     ORDER BY g.match_date, g.match_id
 """
@@ -79,6 +82,16 @@ def read_rows(connection, sql):
     return rows
 
 
+def check_score_columns(connection):
+    """Stop early if the database was made before we had the score columns."""
+    try:
+        connection.execute("SELECT expected_home_goals, expected_away_goals, likely_score "
+                           "FROM predictions LIMIT 0")
+    except psycopg.errors.UndefinedColumn:
+        raise ValueError("The predictions table has no score columns. "
+                         "Run sql/create_tables.sql first. Nothing was saved.") from None
+
+
 def new_model():
     return make_pipeline(
         # A new team has no last 5 matches yet. Use the middle value of all teams.
@@ -92,6 +105,7 @@ def new_model():
 def main():
     # STEP 1: read the matches already played and the upcoming matches.
     with connect() as connection:
+        check_score_columns(connection)
         played = read_rows(connection, PLAYED_MATCHES)
         upcoming = read_rows(connection, UPCOMING_MATCHES)
 
@@ -123,20 +137,26 @@ def main():
         index=["H", "D", "A"], columns=["H", "D", "A"], fill_value=0
     ).rename_axis(index="real", columns="guess"))
 
+    test_scores(train, test, FEATURES)
+
     # STEP 4: the test is finished, so train again with ALL played matches.
-    # Then the model also knows the newest matches when it predicts the future.
+    # Then the models also know the newest matches when they predict the future.
     model = new_model().fit(played[FEATURES], played["result"])
+    goal_models = train_goal_models(played, FEATURES)
 
     # STEP 5: get the three chances for each upcoming match. They add up to 1.
+    # Also get the expected goals and the most likely score.
     predictions = []
     if not upcoming.empty:
         chances = pd.DataFrame(model.predict_proba(upcoming[FEATURES]), columns=model.classes_)
         upcoming["predicted_result"] = chances.idxmax(axis=1)  # the biggest chance
+        scores = predict_scores(goal_models, upcoming, FEATURES)
         predictions = [
-            (int(fixture_id), float(home), float(draw), float(away), result)
-            for fixture_id, home, draw, away, result in zip(
+            (int(fixture_id), float(home), float(draw), float(away), result,
+             home_goals, away_goals, top_3[0])
+            for fixture_id, home, draw, away, result, (home_goals, away_goals, top_3) in zip(
                 upcoming["fixture_id"], chances["H"], chances["D"], chances["A"],
-                upcoming["predicted_result"],
+                upcoming["predicted_result"], scores,
             )
         ]
 
@@ -149,8 +169,9 @@ def main():
         )
         cursor.execute("DELETE FROM predictions")
         cursor.executemany(
-            "INSERT INTO predictions (fixture_id, prob_home, prob_draw, prob_away, predicted_result) "
-            "VALUES (%s, %s, %s, %s, %s)",
+            "INSERT INTO predictions (fixture_id, prob_home, prob_draw, prob_away, predicted_result, "
+            "expected_home_goals, expected_away_goals, likely_score) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
             predictions,
         )
 
