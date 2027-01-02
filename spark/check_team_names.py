@@ -2,7 +2,7 @@
 from pyspark.sql import functions as F
 
 from db import read_table, start_spark
-from team_names import read_team_map
+from team_names import EUROPEAN, read_team_map
 
 
 spark = start_spark("check football team names")
@@ -19,7 +19,9 @@ try:
     if mapping.filter(incomplete).count():
         raise ValueError("The team mapping has empty fields.")
 
-    fixtures = read_table(spark, "raw_fixtures")
+    # The European competitions use europe_team_names.csv. clean_matches.py and
+    # clean_fixtures.py print their unknown names.
+    fixtures = read_table(spark, "raw_fixtures").filter(~F.col("league").isin(EUROPEAN))
     fixture_names = (
         fixtures.select("league", F.trim("team1").alias("fixture_name"))
         .union(fixtures.select("league", F.trim("team2").alias("fixture_name")))

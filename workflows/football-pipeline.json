@@ -1,6 +1,6 @@
 {
   "id": "FullPipeline0001",
-  "name": "Football pipeline (5 leagues)",
+  "name": "Football pipeline (5 leagues and Europe)",
   "nodes": [
     {
       "parameters": {},
@@ -276,7 +276,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT t.league,\n       count(f.fixture_id)::int AS upcoming_matches,\n       count(p.fixture_id)::int AS predictions,\n       max(p.created_at) AS predicted_at\nFROM (SELECT DISTINCT league FROM teams) t\nLEFT JOIN fixtures f ON f.league = t.league AND f.match_date >= CURRENT_DATE\nLEFT JOIN predictions p USING (fixture_id)\nGROUP BY t.league\nORDER BY t.league;",
+        "query": "SELECT t.league,\n       count(f.fixture_id)::int AS upcoming_matches,\n       count(p.fixture_id)::int AS predictions,\n       max(p.created_at) AS predicted_at\nFROM (SELECT DISTINCT league FROM matches) t\nLEFT JOIN fixtures f ON f.league = t.league AND f.match_date >= CURRENT_DATE\nLEFT JOIN predictions p USING (fixture_id)\nGROUP BY t.league\nORDER BY t.league;",
         "options": {}
       },
       "id": "7f810eaa-1f20-4cd8-b132-000000000105",
@@ -288,6 +288,116 @@
         -160
       ],
       "executeOnce": true,
+      "credentials": {
+        "postgres": {
+          "id": "RithiPostgres001",
+          "name": "Premier League PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Champions League and Europa League. They have no file in the source of the 5 leagues.\n// This season: open-matchday, with shots and corners.\n// Old seasons: openfootball, with goals only. It has no Europa League file for 2025/26.\nconst github = 'https://raw.githubusercontent.com';\nconst files = [];\nfor (const league of ['champions-league', 'europa-league']) {\n  const folder = `${github}/oladeeayo/open-matchday/master/data/UEFA_1_${league}`;\n  files.push({ league, season: '2627', type: 'results', url: `${folder}/results_2627.csv` });\n  files.push({ league, season: '2627', type: 'fixtures', url: `${folder}/fixtures_2627.csv` });\n}\nconst oldSeasons = [\n  { league: 'champions-league', file: 'cl.txt', firstYear: 11, lastYear: 25 },\n  { league: 'europa-league', file: 'el.txt', firstYear: 20, lastYear: 24 },\n];\nfor (const { league, file, firstYear, lastYear } of oldSeasons) {\n  for (let year = firstYear; year <= lastYear; year++) {\n    files.push({\n      league,\n      season: `${year}${year + 1}`,\n      type: 'old results',\n      url: `${github}/openfootball/champions-league/master/20${year}-${year + 1}/${file}`,\n    });\n  }\n}\nreturn files.map(json => ({ json }));"
+      },
+      "id": "7f810eaa-1f20-4cd8-b132-000000000201",
+      "name": "List European Files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "7f810eaa-1f20-4cd8-b132-000000000202",
+      "name": "Download European Files",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        -380
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Give the files the same column names as the results of the 5 leagues.\nconst files = $('List European Files').all().map((file, index) => ({\n  ...file.json,\n  text: $('Download European Files').all()[index].json.data,\n}));\nconst winner = (home, away) => (home > away ? 'H' : home < away ? 'A' : 'D');\n\n// This season is a CSV file. A value can be in quotes, such as \"11,19,22\".\nfunction readCsv(text) {\n  const [header, ...lines] = text.trim().split(/\\r?\\n/).map(line =>\n    [...line.matchAll(/(?:^|,)(?:\"([^\"]*)\"|([^,]*))/g)].map(value => value[1] ?? value[2]));\n  return lines.map(line => Object.fromEntries(header.map((name, index) => [name, line[index]])));\n}\n\nfunction newSeason(text) {\n  return readCsv(text).map(row => ({\n    Date: row.date, HomeTeam: row.home, AwayTeam: row.away,\n    FTHG: row.ft_home, FTAG: row.ft_away, FTR: row.ft_result,\n    HS: row.home_shots, AS: row.away_shots, HST: row.home_target, AST: row.away_target,\n    HF: row.home_fouls, AF: row.away_fouls, HC: row.home_corners, AC: row.away_corners,\n    HY: row.home_yellow, AY: row.away_yellow, HR: row.home_red, AR: row.away_red,\n  }));\n}\n\n// An old season is a text file. It has lines like these:\n//   Tue Sep 16 2025                                          <- only some dates have the year\n//     18:45  PSV (NED)  v Arsenal FC (ENG)  1-3 (0-2)        <- score (half-time score)\n//     21:00  PSV (NED)  v Arsenal FC (ENG)  4-3 pen. 1-1 a.e.t. (1-1, 0-1)\n// \"a.e.t.\" = extra time. Then the first score in ( ) is the score after 90 minutes.\n// We save the 90-minute score, because the 5 leagues never have extra time.\nfunction oldSeason(text) {\n  const rows = [];\n  let year;\n  let date;\n  for (const line of text.split(/\\r?\\n/)) {\n    const day = line.match(/^\\s*(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([A-Z][a-z]{2}) (\\d+)(?: (\\d{4}))?\\s*$/);\n    if (day) {\n      year = day[3] ?? year;\n      const month = 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(day[1]) / 3 + 1;\n      date = `${year}-${String(month).padStart(2, '0')}-${day[2].padStart(2, '0')}`;\n      continue;\n    }\n    const match = line.match(/^\\s*(?:\\d\\d:\\d\\d)?\\s*(.+?) \\([A-Z]{3}\\)\\s+v (.+?) \\([A-Z]{3}\\)\\s+(\\d+-\\d+.*)$/);\n    if (!match) continue;\n    const [, home, away, score] = match;\n    const after90 = score.includes('a.e.t.') ? score.split('(')[1] : score;\n    const [homeGoals, awayGoals] = after90.match(/(\\d+)-(\\d+)/).slice(1).map(Number);\n    rows.push({\n      Date: date, HomeTeam: home, AwayTeam: away,\n      FTHG: homeGoals, FTAG: awayGoals, FTR: winner(homeGoals, awayGoals),\n    });\n  }\n  return rows;\n}\n\nconst output = [{ json: { lock: true } }];\nfor (const league of ['champions-league', 'europa-league']) {\n  const rows = [];\n  for (const file of files.filter(file => file.league === league && file.type !== 'fixtures')) {\n    const found = file.type === 'results' ? newSeason(file.text) : oldSeason(file.text);\n    if (!found.length) {\n      throw new Error(`No results found in ${file.url}`);\n    }\n    rows.push(...found.map(row => ({ ...row, season: file.season })));\n  }\n  output.push({ json: { rows, loadedAt: new Date().toISOString(), league } });\n}\nreturn output;"
+      },
+      "id": "7f810eaa-1f20-4cd8-b132-000000000203",
+      "name": "Prepare European Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "={{ $json.lock ? \"LOCK TABLE raw_results IN SHARE ROW EXCLUSIVE MODE\" : \"WITH removed AS (\\n  DELETE FROM raw_results WHERE league = $3 AND season = '2627'\\n  RETURNING 1\\n), inserted AS (\\n  INSERT INTO raw_results (league, \\\"Date\\\", \\\"HomeTeam\\\", \\\"AwayTeam\\\", \\\"FTHG\\\", \\\"FTAG\\\", \\\"FTR\\\", \\\"HTHG\\\", \\\"HTAG\\\", \\\"HTR\\\", \\\"Referee\\\", \\\"HS\\\", \\\"AS\\\", \\\"HST\\\", \\\"AST\\\", \\\"HF\\\", \\\"AF\\\", \\\"HC\\\", \\\"AC\\\", \\\"HY\\\", \\\"AY\\\", \\\"HR\\\", \\\"AR\\\", \\\"season\\\", loaded_at)\\n  SELECT $3::text, \\\"Date\\\", \\\"HomeTeam\\\", \\\"AwayTeam\\\", \\\"FTHG\\\", \\\"FTAG\\\", \\\"FTR\\\", \\\"HTHG\\\", \\\"HTAG\\\", \\\"HTR\\\", \\\"Referee\\\", \\\"HS\\\", \\\"AS\\\", \\\"HST\\\", \\\"AST\\\", \\\"HF\\\", \\\"AF\\\", \\\"HC\\\", \\\"AC\\\", \\\"HY\\\", \\\"AY\\\", \\\"HR\\\", \\\"AR\\\", \\\"season\\\", $2::timestamptz\\n  FROM jsonb_to_recordset($1::jsonb) AS incoming(\\\"Date\\\" text, \\\"HomeTeam\\\" text, \\\"AwayTeam\\\" text, \\\"FTHG\\\" text, \\\"FTAG\\\" text, \\\"FTR\\\" text, \\\"HTHG\\\" text, \\\"HTAG\\\" text, \\\"HTR\\\" text, \\\"Referee\\\" text, \\\"HS\\\" text, \\\"AS\\\" text, \\\"HST\\\" text, \\\"AST\\\" text, \\\"HF\\\" text, \\\"AF\\\" text, \\\"HC\\\" text, \\\"AC\\\" text, \\\"HY\\\" text, \\\"AY\\\" text, \\\"HR\\\" text, \\\"AR\\\" text, \\\"season\\\" text)\\n  WHERE incoming.season = '2627' OR NOT EXISTS (\\n    SELECT 1 FROM raw_results AS existing\\n    WHERE existing.league = $3\\n      AND existing.season = incoming.season\\n      AND existing.\\\"Date\\\" IS NOT DISTINCT FROM incoming.\\\"Date\\\"\\n      AND existing.\\\"HomeTeam\\\" IS NOT DISTINCT FROM incoming.\\\"HomeTeam\\\"\\n      AND existing.\\\"AwayTeam\\\" IS NOT DISTINCT FROM incoming.\\\"AwayTeam\\\"\\n  )\\n  RETURNING 1\\n)\\nSELECT (SELECT count(*) FROM inserted)::int AS rows_saved,\\n       (SELECT count(*) FROM removed)::int AS rows_replaced;\" }}",
+        "options": {
+          "queryBatching": "transaction",
+          "queryReplacement": "={{ $json.lock ? [] : [JSON.stringify($json.rows), $json.loadedAt, $json.league] }}"
+        }
+      },
+      "id": "7f810eaa-1f20-4cd8-b132-000000000204",
+      "name": "Save European Results",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1320,
+        -380
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "RithiPostgres001",
+          "name": "Premier League PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// The upcoming matches of this season, with the same column names as the 5 leagues.\nconst output = [{ json: { lock: true } }];\n$('List European Files').all().forEach((file, index) => {\n  if (file.json.type !== 'fixtures') return;\n  const lines = $('Download European Files').all()[index].json.data.trim().split(/\\r?\\n/);\n  if (!lines[0].startsWith('gw,date,time,home,away')) {\n    throw new Error(`The columns changed in ${file.json.url}`);\n  }\n  const rows = lines.slice(1).map(line => {\n    const [round, date, time, team1, team2] = line.split(',');\n    return { round, date, time, team1, team2 };\n  });\n  output.push({ json: { rows, loadedAt: new Date().toISOString(), league: file.json.league } });\n});\nreturn output;"
+      },
+      "id": "7f810eaa-1f20-4cd8-b132-000000000205",
+      "name": "Prepare European Fixtures",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "={{ $json.lock ? \"LOCK TABLE raw_fixtures IN SHARE ROW EXCLUSIVE MODE\" : \"WITH removed AS (\\n  DELETE FROM raw_fixtures WHERE league = $3\\n  RETURNING 1\\n), inserted AS (\\n  INSERT INTO raw_fixtures (league, \\\"round\\\", \\\"date\\\", \\\"time\\\", \\\"team1\\\", \\\"team2\\\", loaded_at)\\n  SELECT $3::text, \\\"round\\\", \\\"date\\\", \\\"time\\\", \\\"team1\\\", \\\"team2\\\", $2::timestamptz\\n  FROM jsonb_to_recordset($1::jsonb) AS incoming(\\\"round\\\" text, \\\"date\\\" text, \\\"time\\\" text, \\\"team1\\\" text, \\\"team2\\\" text)\\n  RETURNING 1\\n)\\nSELECT (SELECT count(*) FROM inserted)::int AS rows_saved,\\n       (SELECT count(*) FROM removed)::int AS rows_replaced;\" }}",
+        "options": {
+          "queryBatching": "transaction",
+          "queryReplacement": "={{ $json.lock ? [] : [JSON.stringify($json.rows), $json.loadedAt, $json.league] }}"
+        }
+      },
+      "id": "7f810eaa-1f20-4cd8-b132-000000000206",
+      "name": "Save European Fixtures",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1760,
+        -380
+      ],
       "credentials": {
         "postgres": {
           "id": "RithiPostgres001",
@@ -323,7 +433,7 @@
       "main": [
         [
           {
-            "node": "Clean Matches",
+            "node": "List European Files",
             "type": "main",
             "index": 0
           }
@@ -474,6 +584,72 @@
         [
           {
             "node": "Show Predictions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List European Files": {
+      "main": [
+        [
+          {
+            "node": "Download European Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download European Files": {
+      "main": [
+        [
+          {
+            "node": "Prepare European Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare European Results": {
+      "main": [
+        [
+          {
+            "node": "Save European Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save European Results": {
+      "main": [
+        [
+          {
+            "node": "Prepare European Fixtures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare European Fixtures": {
+      "main": [
+        [
+          {
+            "node": "Save European Fixtures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save European Fixtures": {
+      "main": [
+        [
+          {
+            "node": "Clean Matches",
             "type": "main",
             "index": 0
           }

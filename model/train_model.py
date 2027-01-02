@@ -37,7 +37,7 @@ FORM_JOINS = """
 """
 
 PLAYED_MATCHES = f"""
-    SELECT g.match_date, g.result, {FORM_COLUMNS}
+    SELECT g.league, g.match_date, g.result, {FORM_COLUMNS}
     FROM matches g {FORM_JOINS}
     ORDER BY g.match_date, g.match_id
 """
@@ -112,6 +112,12 @@ def main():
     print("Matches to test: ", len(test))
     print(f"Model is right:        {accuracy:.1%}")
     print(f"Always 'home win':     {baseline:.1%}")
+    print("\nThe same test for each league:")
+    right = (test["result"] == guesses).groupby(test["league"])
+    home_wins = (test["result"] == "H").groupby(test["league"])
+    print(pd.DataFrame({
+        "matches": right.size(), "model": right.mean(), "always home": home_wins.mean(),
+    }).round(3).to_string())
     print("\nTest matches: real result (rows) and model's guess (columns)")
     print(pd.crosstab(test["result"], guesses).reindex(
         index=["H", "D", "A"], columns=["H", "D", "A"], fill_value=0
